@@ -38,8 +38,20 @@ def parse_size(text):
 _NEED = {"g": ("g", 1), "kg": ("g", 1000), "ml": ("ml", 1), "l": ("ml", 1000), "stuk": ("stuk", 1), "": ("stuk", 1)}
 
 
+_PACKS = {"zak", "zakje", "fles", "flesje", "pak", "pakje", "bakje", "blik", "blikje", "pot", "potje",
+          "doos", "doosje", "bus", "tube", "net", "bol", "bos", "krop", "rol", "kuipje", "beker", "stronk"}
+
+
+def _pack_unit(unit):
+    u = (unit or "").lower().strip()
+    cands = [u] + [u[:-len(s)] for s in ("s", "en", "sen", "ten", "nen") if u.endswith(s)]
+    return any(c in _PACKS for c in cands)
+
+
 def count_needed(qty, unit, size_text):
     """Hoeveel verpakkingen nodig zijn, en of dat zeker is."""
+    if qty is not None and _pack_unit(unit):
+        return max(1, math.ceil(qty - 1e-9)), True   # '2 zakjes' = 2 verpakkingen
     if qty is None or unit not in _NEED:
         return 1, False         # bv. '2 eetlepels', 'snufje', 'blik' zonder getal: 1 verpakking
     nb, mult = _NEED[unit]
