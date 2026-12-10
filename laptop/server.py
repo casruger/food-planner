@@ -33,6 +33,9 @@ def read_list():
     url = cfg.get("sheet_url")
     if not url:
         raise ValueError("Vul eerst de Sheet-URL in bij Instellingen")
+    if "docs.google.com" in url or not url.rstrip("/").endswith("/exec"):
+        raise ValueError("Dit is niet de Apps Script-link. Vul bij Instellingen de link in die eindigt op /exec "
+                         "(staat in de app op je telefoon onder Instellingen).")
     s, _, js, txt = http(url + ("&" if "?" in url else "?") + "action=state", timeout=40)
     if s != 200 or not js or not js.get("ok"):
         raise ValueError(f"Sheet lezen mislukt (HTTP {s})")
