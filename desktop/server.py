@@ -1,6 +1,6 @@
 """
-Boodschappen-bestelhulp (lokaal op de laptop).
-Start:  python laptop/server.py   -> opent http://127.0.0.1:8765 in je browser.
+Boodschappen-bestelhulp (lokaal op de computer, zie README.md).
+Start:  python desktop/server.py (of dubbelklik Boodschappen.cmd)   -> opent http://127.0.0.1:8765 in je browser.
 Gegevens (sleutels, instellingen, productkeuzes) staan in %USERPROFILE%\\.foodplanner
 """
 import json

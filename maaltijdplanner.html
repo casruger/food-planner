@@ -358,7 +358,7 @@ function collectState(){
     plan:state.plan, extras:state.extras,
     dayEdits:state.dayEdits, dayExtras:state.dayExtras, checked:state.checked
   };
-  // uitgerekende boodschappenlijst, voor het bestel-script op de laptop
+  // uitgerekende boodschappenlijst, voor de Boodschappen-hulp (map desktop/)
   if(state.loaded && state.recipes.length){
     blob.shoppingList=aggregate().map(it=>({
       name:it.name, qty:it.hasNum?Number(tidy(it.qty)):null, extra:it.raw,
