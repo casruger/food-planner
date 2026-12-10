@@ -354,10 +354,18 @@ function loadPlanLocal(){
 
 /* ---------- gedeelde status (weekplan + boodschappen) via de Sheet ---------- */
 function collectState(){
-  return {
+  const blob={
     plan:state.plan, extras:state.extras,
     dayEdits:state.dayEdits, dayExtras:state.dayExtras, checked:state.checked
   };
+  // uitgerekende boodschappenlijst, voor het bestel-script op de laptop
+  if(state.loaded && state.recipes.length){
+    blob.shoppingList=aggregate().map(it=>({
+      name:it.name, qty:it.hasNum?Number(tidy(it.qty)):null, extra:it.raw,
+      unit:it.unitCanon, cat:catOf(it.name), checked:!!state.checked[it.key]
+    }));
+  }
+  return blob;
 }
 function applyState(blob){
   if(!blob) return;
@@ -442,6 +450,8 @@ async function refreshRecipes(){
     state.loaded=true;
     pruneePlan();
     setSync('ok','Verbonden');
+    // oudere status zonder uitgerekende lijst: één keer aanvullen
+    if(data.state && data.state.updatedAt && !data.state.shoppingList) pushState();
   }catch(e){
     state.loaded=true;
     setSync('err', e.message==='no-url'?'Niet ingesteld':'Fout');

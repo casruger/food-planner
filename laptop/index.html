@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Boodschappen bestellen</title>
+<style>
+  :root{
+    --bg:#faf6ef; --paper:#fffdf8; --ink:#2a2420; --ink-soft:#6b5f54; --line:#e6ddcf;
+    --accent:#c4502e; --accent-soft:#f3d9cd; --leaf:#5a6b4a; --leaf-soft:#e3e8d8; --gold:#c79a3b;
+    --ah:#00a0e2; --picnic:#e1171e;
+    --shadow:0 2px 0 rgba(42,36,32,.06), 0 8px 24px -12px rgba(42,36,32,.28); --radius:14px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,'Segoe UI',sans-serif;}
+  header{background:var(--paper);border-bottom:1px solid var(--line);padding:14px 22px;display:flex;align-items:center;gap:14px;position:sticky;top:0;z-index:5}
+  header h1{font:800 20px/1 Georgia,serif;margin:0}
+  .chips{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+  .chip{font-size:12px;font-weight:600;padding:5px 10px;border-radius:99px;background:var(--line);color:var(--ink-soft)}
+  .chip.ok{background:var(--leaf-soft);color:var(--leaf)}
+  .chip.no{background:var(--accent-soft);color:var(--accent)}
+  main{max-width:1100px;margin:0 auto;padding:20px}
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px 18px;margin-bottom:16px}
+  h2{font:700 17px/1.2 Georgia,serif;margin:0 0 10px}
+  .muted{color:var(--ink-soft);font-size:13px}
+  button{font:inherit;cursor:pointer;border:none;border-radius:10px;padding:9px 14px;font-weight:600;background:var(--line);color:var(--ink)}
+  button.primary{background:var(--accent);color:#fff}
+  button.big{font-size:17px;padding:14px 26px}
+  button.ah{background:var(--ah);color:#fff}
+  button.picnic{background:var(--picnic);color:#fff}
+  button:disabled{opacity:.5;cursor:default}
+  input,select{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:800px){.grid2{grid-template-columns:1fr}}
+  .shop h2 .tag{font:600 11px system-ui;background:var(--leaf);color:#fff;border-radius:99px;padding:3px 8px;margin-left:8px;vertical-align:middle}
+  .shop.ahc{border-top:4px solid var(--ah)} .shop.pcc{border-top:4px solid var(--picnic)}
+  .slots{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+  .slot{font-size:13px;padding:5px 9px;border-radius:8px;border:1px solid var(--line);background:#fff}
+  .slot.full{opacity:.45;text-decoration:line-through}
+  .slot.pick{border-color:var(--ink);font-weight:700}
+  label.slot{cursor:pointer}
+  label.slot input{margin:0 4px 0 0;vertical-align:-1px}
+  .sum{display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-size:14px;margin:10px 0}
+  .sum .tot{font-weight:800;font-size:17px;border-top:1px solid var(--line);padding-top:4px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;color:var(--ink-soft);font-weight:600;padding:6px;border-bottom:1px solid var(--line)}
+  td{padding:6px;border-bottom:1px solid var(--line);vertical-align:top}
+  td select{max-width:290px;width:100%}
+  td input.cnt{width:52px}
+  .new{font-size:11px;font-weight:700;color:var(--gold)}
+  .warn{color:var(--accent);font-size:12px}
+  .price{white-space:nowrap;text-align:right}
+  .msg{padding:10px 14px;border-radius:10px;margin-bottom:14px;font-weight:500}
+  .msg.ok{background:var(--leaf-soft);color:var(--leaf)} .msg.err{background:var(--accent-soft);color:var(--accent)}
+  .hidden{display:none}
+  details summary{cursor:pointer;font-weight:600}
+  .spin{display:inline-block;width:14px;height:14px;border:2px solid #fff;border-right-color:transparent;border-radius:50%;animation:s 0.8s linear infinite;vertical-align:-2px;margin-right:6px}
+  @keyframes s{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Boodschappen bestellen</h1>
+  <div class="chips"><span class="chip" id="chipAH">AH …</span><span class="chip" id="chipPC">Picnic …</span></div>
+</header>
+<main>
+  <div id="msg"></div>
+
+  <div class="card" id="settingsCard">
+    <details id="settingsDetails">
+      <summary>Instellingen</summary>
+      <div style="margin-top:12px" class="row">
+        <input id="cfgUrl" placeholder="Sheet-URL (https://script.google.com/macros/s/…/exec)" style="flex:1;min-width:320px">
+      </div>
+      <div style="margin-top:8px" class="row">
+        <input id="cfgPc" placeholder="Postcode" style="width:110px">
+        <input id="cfgHn" placeholder="Huisnr." style="width:80px">
+        <input id="cfgTv" placeholder="Toev." style="width:70px">
+        <span class="muted">Picnic min. bestelbedrag €</span><input id="cfgPmin" style="width:70px" placeholder="bv. 35">
+        <button class="primary" id="saveCfg">Opslaan</button>
+      </div>
+      <p class="muted">Sheet-URL staat in de app op je telefoon onder Instellingen. Adres is nodig voor de AH-bezorgmomenten.</p>
+    </details>
+  </div>
+
+  <div class="grid2" id="loginRow">
+    <div class="card hidden" id="pcLogin">
+      <h2>Inloggen bij Picnic</h2>
+      <div class="row" id="pcStep1">
+        <input id="pcEmail" placeholder="E-mail" autocomplete="username">
+        <input id="pcPw" type="password" placeholder="Wachtwoord" autocomplete="current-password">
+        <button class="picnic" id="pcGo">Inloggen</button>
+      </div>
+      <div class="row hidden" id="pcStep2">
+        <input id="pcCode" placeholder="Sms-code" inputmode="numeric">
+        <button class="picnic" id="pcVerify">Bevestigen</button>
+      </div>
+    </div>
+    <div class="card hidden" id="ahLogin">
+      <h2>Inloggen bij AH</h2>
+      <p class="muted">Alleen nodig voor ‘Zet klaar bij AH’. Na het inloggen vraagt je browser om de Boodschappen-hulp te openen: klik op <b>Openen</b>.</p>
+      <button class="ah" id="ahGo">Inloggen bij AH</button>
+    </div>
+  </div>
+
+  <div class="row" style="margin:6px 0 18px">
+    <button class="primary big" id="cmp">Vergelijk</button>
+    <span class="muted" id="cmpInfo"></span>
+  </div>
+
+  <div id="result" class="hidden">
+    <div class="grid2">
+      <div class="card shop ahc" id="shopAH"></div>
+      <div class="card shop pcc" id="shopPC"></div>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">Producten</h2>
+        <button id="saveChoices">Keuzes opslaan</button>
+      </div>
+      <p class="muted">Gele <span class="new">NIEUW</span> = voorstel, nog niet bevestigd. Pas product of aantal aan; je keuze wordt onthouden.</p>
+      <table>
+        <thead><tr><th>Ingrediënt</th><th>Albert Heijn</th><th>#</th><th class="price">€</th><th>Picnic</th><th>#</th><th class="price">€</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>(s??'').toString().replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const eur=n=>n==null?'–':'€ '+n.toFixed(2).replace('.',',');
+let S={status:null,data:null,pcSlot:null};
+
+function msg(text,kind='ok'){ $('#msg').innerHTML=text?`<div class="msg ${kind}">${text}</div>`:''; if(text) window.scrollTo({top:0,behavior:'smooth'}); }
+async function post(path,body){
+  const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body||{})});
+  return r.json();
+}
+async function busy(btn,fn){
+  const t=btn.innerHTML; btn.disabled=true; btn.innerHTML='<span class="spin"></span>'+t;
+  try{ return await fn(); } finally{ btn.disabled=false; btn.innerHTML=t; }
+}
+
+/* ---------- status / instellingen / inloggen ---------- */
+async function loadStatus(){
+  const j=await (await fetch('/api/status')).json(); S.status=j;
+  const c=j.config||{};
+  $('#chipAH').className='chip '+(j.ah?'ok':'no'); $('#chipAH').textContent='AH: '+(j.ah?'ingelogd':'niet ingelogd');
+  $('#chipPC').className='chip '+(j.picnic?'ok':'no'); $('#chipPC').textContent='Picnic: '+(j.picnic?'ingelogd':'niet ingelogd');
+  $('#pcLogin').classList.toggle('hidden',j.picnic);
+  $('#ahLogin').classList.toggle('hidden',j.ah);
+  if(document.activeElement.tagName!=='INPUT'){
+    $('#cfgUrl').value=c.sheet_url||''; $('#cfgPc').value=c.postcode||''; $('#cfgHn').value=c.huisnummer||'';
+    $('#cfgTv').value=c.toevoeging||''; $('#cfgPmin').value=c.picnic_min??'';
+  }
+  if(!c.sheet_url||!c.postcode) $('#settingsDetails').open=true;
+  return j;
+}
+$('#saveCfg').onclick=e=>busy(e.target,async()=>{
+  const pmin=parseFloat(($('#cfgPmin').value||'').replace(',','.'));
+  await post('/api/config',{sheet_url:$('#cfgUrl').value.trim(),postcode:$('#cfgPc').value.trim(),
+    huisnummer:$('#cfgHn').value.trim(),toevoeging:$('#cfgTv').value.trim(),picnic_min:isFinite(pmin)?pmin:null});
+  msg('Instellingen opgeslagen'); $('#settingsDetails').open=false; loadStatus();
+});
+$('#pcGo').onclick=e=>busy(e.target,async()=>{
+  const j=await post('/api/picnic/login',{email:$('#pcEmail').value.trim(),password:$('#pcPw').value});
+  $('#pcPw').value='';
+  if(!j.ok) return msg(esc(j.error),'err');
+  if(j.result==='sms'){ $('#pcStep1').classList.add('hidden'); $('#pcStep2').classList.remove('hidden'); $('#pcCode').focus(); msg('Picnic stuurt je een sms-code.'); }
+  else { msg('Ingelogd bij Picnic'); loadStatus(); }
+});
+$('#pcVerify').onclick=e=>busy(e.target,async()=>{
+  const j=await post('/api/picnic/verify',{code:$('#pcCode').value});
+  if(!j.ok) return msg(esc(j.error),'err');
+  $('#pcStep2').classList.add('hidden'); $('#pcStep1').classList.remove('hidden'); $('#pcCode').value='';
+  msg('Ingelogd bij Picnic'); loadStatus();
+});
+$('#ahGo').onclick=()=>{
+  window.open(S.status.ah_login_url,'_blank');
+  msg('Log in in het nieuwe tabblad. Vraagt je browser om de Boodschappen-hulp te openen? Klik <b>Openen</b>.');
+  let n=0; const t=setInterval(async()=>{ const j=await loadStatus(); if(j.ah||++n>90){ clearInterval(t); if(j.ah) msg('Ingelogd bij AH'); } },2000);
+};
+
+/* ---------- vergelijken ---------- */
+$('#cmp').onclick=e=>busy(e.target,async()=>{
+  msg(''); $('#cmpInfo').textContent='Lijst ophalen en prijzen opzoeken…';
+  const j=await post('/api/compare');
+  $('#cmpInfo').textContent='';
+  if(!j.ok) return msg(esc(j.error),'err');
+  S.data=j; S.pcSlot=null;
+  $('#cmpInfo').textContent=`${j.items.length} producten · lijst van ${j.updatedAt?new Date(+j.updatedAt).toLocaleString('nl-NL'):'?'}`;
+  renderRows(); renderShops(); $('#result').classList.remove('hidden');
+});
+
+function cand(side,row){ const s=row[side]; return (s.cands||[]).find(c=>String(c.id)===String(s.sel)); }
+function renderRows(){
+  $('#rows').innerHTML=S.data.items.map((r,i)=>{
+    const cell=side=>{
+      const s=r[side];
+      if(s.error==='LOGIN') return `<td colspan="3" class="muted">log in bij Picnic</td>`;
+      if(s.error) return `<td colspan="3" class="warn">${esc(s.error)}</td>`;
+      if(!s.cands.length) return `<td colspan="3" class="warn">niets gevonden</td>`;
+      const c=cand(side,r)||{};
+      const opts=s.cands.map(c=>`<option value="${esc(c.id)}" ${String(c.id)===String(s.sel)?'selected':''}>${esc(c.title)} · ${esc(c.size)} · ${eur(c.price)}${c.bonus?' (bonus)':''}${c.previous?' ★':''}</option>`).join('')
+        +`<option value="">— niet bestellen —</option>`;
+      if(s.count==null) s.count=c.count||1;
+      return `<td><select data-sel="${side}|${i}">${opts}</select>${s.sel?`<div class="muted">${esc(c.title)} · ${esc(c.size)}</div>`:''}${s.remembered?'':' <span class="new">NIEUW</span>'}${c.sure===false&&s.sel?'<div class="warn">controleer aantal</div>':''}${c.missing?'<div class="warn">niet meer gevonden</div>':''}</td>
+        <td><input class="cnt" type="number" min="0" value="${s.sel?s.count:0}" data-cnt="${side}|${i}"></td>
+        <td class="price">${s.sel&&c.price!=null?eur(c.price*s.count):'–'}</td>`;
+    };
+    return `<tr><td><b>${esc(r.name)}</b><div class="muted">${esc(r.qty)}</div></td>${cell('ah')}${cell('picnic')}</tr>`;
+  }).join('');
+  document.querySelectorAll('[data-sel]').forEach(el=>el.onchange=()=>{
+    const [side,i]=el.dataset.sel.split('|'); const s=S.data.items[i][side];
+    s.sel=el.value||null; s.remembered=false; const c=cand(side,S.data.items[i]); s.count=c?c.count:0;
+    renderRows(); renderShops();
+  });
+  document.querySelectorAll('[data-cnt]').forEach(el=>el.onchange=()=>{
+    const [side,i]=el.dataset.cnt.split('|'); S.data.items[i][side].count=Math.max(0,parseInt(el.value)||0);
+    renderRows(); renderShops();
+  });
+}
+function lines(side){
+  return S.data.items.map(r=>({r,c:cand(side,r),n:r[side].count||0})).filter(x=>x.c&&x.n>0);
+}
+function total(side){
+  let sum=0,missing=0; lines(side).forEach(x=>{ if(x.c.price==null) missing++; else sum+=x.c.price*x.n; });
+  const skipped=S.data.items.filter(r=>!cand(side,r)).length;
+  return {sum,missing,skipped};
+}
+function shopBox(side){
+  const sl=S.data.slots[side]||{}; const t=total(side);
+  const name=side==='ah'?'Albert Heijn':'Picnic';
+  const free=(sl.slots||[]).filter(s=>s.free);
+  let fee=null;
+  if(free.length) fee=Math.min(...free.map(s=>s.fee??0));
+  const day=sl.day?new Date(sl.day).toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long'}):'maandag';
+  return {side,name,sl,t,free,fee,day,grand:free.length?t.sum+(fee||0):null};
+}
+function renderShops(){
+  const A=shopBox('ah'), P=shopBox('picnic');
+  const best=[A,P].filter(x=>x.grand!=null&&!(x.side==='picnic'&&!S.status.picnic)).sort((a,b)=>a.grand-b.grand)[0];
+  [A,P].forEach(x=>{
+    const el=x.side==='ah'?$('#shopAH'):$('#shopPC');
+    let slotsH;
+    if(x.sl.error==='LOGIN') slotsH='<p class="muted">Log in bij Picnic om momenten te zien.</p>';
+    else if(x.sl.error) slotsH=`<p class="warn">${esc(x.sl.error)}</p>`;
+    else if(!(x.sl.slots||[]).length) slotsH='<p class="warn">Geen momenten tussen 08:00 en 17:00.</p>';
+    else if(x.side==='picnic'){
+      if(!S.pcSlot||!x.free.find(s=>s.id===S.pcSlot)) S.pcSlot=x.free[0]?.id||null;
+      slotsH='<div class="slots">'+x.sl.slots.map(s=>s.free
+        ?`<label class="slot ${s.id===S.pcSlot?'pick':''}"><input type="radio" name="pcs" value="${s.id}" ${s.id===S.pcSlot?'checked':''}>${s.label}</label>`
+        :`<span class="slot full">${s.label}</span>`).join('')+'</div>';
+    } else {
+      slotsH='<div class="slots">'+x.sl.slots.map(s=>`<span class="slot ${s.free?'':'full'}">${s.label}${s.free?' · '+eur(s.fee):''}</span>`).join('')+'</div>';
+    }
+    const minW = x.side==='picnic'&&S.data.picnic_min&&x.t.sum<S.data.picnic_min ? `<div class="warn">Onder het minimum van ${eur(S.data.picnic_min)}</div>`:'';
+    el.innerHTML=`<h2>${x.name}${best&&best.side===x.side?'<span class="tag">GOEDKOOPST</span>':''}</h2>
+      <div class="muted">${x.day}, 08:00–17:00 · ${x.free.length} vrij</div>
+      ${slotsH}
+      <div class="sum">
+        <span>Producten</span><span>${eur(x.t.sum)}</span>
+        <span>Bezorgen ${x.side==='ah'?'(goedkoopste vrije moment)':''}</span><span>${x.free.length?eur(x.fee):'–'}</span>
+        <span class="tot">Totaal</span><span class="tot">${x.grand!=null?eur(x.grand):'geen ruimte'}</span>
+      </div>
+      ${x.t.skipped?`<div class="warn">${x.t.skipped} product(en) niet gekozen</div>`:''}
+      ${x.t.missing?`<div class="warn">${x.t.missing} product(en) zonder prijs</div>`:''}
+      ${minW}
+      <button class="${x.side==='ah'?'ah':'picnic'}" id="prep_${x.side}" ${x.free.length&&lines(x.side).length?'':'disabled'}>Zet klaar bij ${x.name}</button>`;
+  });
+  document.querySelectorAll('input[name=pcs]').forEach(r=>r.onchange=()=>{S.pcSlot=r.value;renderShops();});
+  const pa=$('#prep_ah'), pp=$('#prep_picnic');
+  if(pa) pa.onclick=e=>prepAH(e.target);
+  if(pp) pp.onclick=e=>prepPC(e.target);
+}
+function selection(){
+  const o={};
+  S.data.items.forEach(r=>{ o[r.name]={}; ['ah','picnic'].forEach(side=>{ const c=cand(side,r); if(c) o[r.name][side]={id:c.id,title:c.title,size:c.size}; }); });
+  return o;
+}
+function markRemembered(){ S.data.items.forEach(r=>['ah','picnic'].forEach(s=>{ if(r[s].sel) r[s].remembered=true; })); renderRows(); }
+$('#saveChoices').onclick=e=>busy(e.target,async()=>{
+  const j=await post('/api/choices',{selection:selection()});
+  if(!j.ok) return msg(esc(j.error),'err'); markRemembered(); msg('Keuzes opgeslagen');
+});
+async function prepPC(btn){
+  const items=lines('picnic').map(x=>({id:x.c.id,count:x.n,title:x.c.title}));
+  const slot=S.data.slots.picnic.slots.find(s=>s.id===S.pcSlot);
+  const cj=await post('/api/picnic/cart'); if(!cj.ok) return msg(esc(cj.error),'err');
+  if(!confirm(`Je Picnic-mandje wordt eerst leeggemaakt (nu ${cj.cart.count} producten).\n\nDaarna komen ${items.length} producten erin en wordt maandag ${slot?slot.label:'(geen moment)'} gekozen.\n\nDoorgaan?`)) return;
+  await busy(btn,async()=>{
+    const j=await post('/api/prepare/picnic',{items,slot_id:S.pcSlot,selection:selection()});
+    if(!j.ok) return msg(esc(j.error),'err');
+    markRemembered();
+    const r=j.result, c=r.cart;
+    msg(`<b>Klaargezet bij Picnic.</b> ${c.count} producten, ${eur(c.total)}${c.fees.length?' + '+c.fees.map(f=>esc(f.name)+' '+eur(f.amount)).join(', '):''}.
+      Moment: ${r.slot_ok?esc(slot.label):'<b>niet gelukt, kies zelf</b>'}.
+      ${r.failed.length?'<br><span class="warn">Niet gelukt: '+r.failed.map(esc).join(', ')+'</span>':''}
+      <br>Open de Picnic-app, controleer en druk op <b>Bestellen</b>.`, r.failed.length||!r.slot_ok?'err':'ok');
+  });
+}
+async function prepAH(btn){
+  if(!S.status.ah){ msg('Log eerst in bij AH (knop hierboven).','err'); $('#ahLogin').classList.remove('hidden'); return; }
+  const items=lines('ah').map(x=>({id:x.c.id,count:x.n,title:x.c.title}));
+  if(!confirm(`${items.length} producten in je AH ‘Mijn lijst’ zetten?\n\nWat er al in staat blijft staan; van deze producten wordt het aantal ingesteld.`)) return;
+  await busy(btn,async()=>{
+    const j=await post('/api/prepare/ah',{items,selection:selection()});
+    if(!j.ok) return msg(esc(j.error),'err');
+    markRemembered();
+    msg(`<b>Klaargezet in AH ‘Mijn lijst’</b> (${j.result.regels} regels).<br>Open de AH-app → Mijn lijst → zet in je bestelling, kies maandag een moment en bestel.`);
+  });
+}
+
+/* ---------- start ---------- */
+(async()=>{
+  const q=new URLSearchParams(location.search);
+  if(q.get('ah')==='ok') msg('Ingelogd bij AH');
+  if(q.get('ah')==='fout') msg('AH-inloggen mislukt, probeer opnieuw.','err');
+  if(q.has('ah')) history.replaceState(null,'','/');
+  await loadStatus();
+})();
+</script>
+</body>
+</html>

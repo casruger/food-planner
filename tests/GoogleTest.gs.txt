@@ -1,0 +1,174 @@
+/* ============================================================
+   TEST: werken AH en Picnic vanaf Google-servers (Apps Script)?
+   Alleen lezen: er wordt niets besteld of in een mandje gezet.
+
+   Gebruik een APART project, niet je echte maaltijdplanner:
+   1. Ga naar https://script.new  (nieuw Apps Script-project)
+   2. Plak deze hele code erin, sla op.
+   3. Kies bovenaan de functie  testAlles  en klik Uitvoeren.
+      (eerste keer: toestemming geven voor "externe verbindingen")
+   4. Open "Uitvoeringslogboek" en kopieer alles naar Claude.
+
+   Optioneel eigen adres (anders wordt Dam 1, Amsterdam gebruikt):
+   Projectinstellingen (tandwiel) -> Scripteigenschappen:
+     POSTCODE   = 1234AB
+     HUISNUMMER = 12
+
+   Optioneel Picnic met echte login vanaf Google (stap 2):
+     PICNIC_EMAIL, PICNIC_PASSWORD   (vul je zelf in)
+     Draai dan  testPicnicLogin.  Vraagt Picnic om een sms-code:
+     zet de code in eigenschap PICNIC_OTP en draai  testPicnicVerify.
+     Daarna  testPicnicSlots.  Verwijder het project na de test.
+   ============================================================ */
+
+const AH_UA = 'Appie/9.28 (iPhone17,3; iPhone; CPU OS 26_1 like Mac OS X)';
+const PICNIC = 'https://storefront-prod.nl.picnicinternational.com/api/15';
+const P = PropertiesService.getScriptProperties();
+
+function testAlles() {
+  testAH();
+  testPicnicProbe();
+}
+
+/* ---------------- AH ---------------- */
+function ah_(url, body, tok) {
+  const h = { 'User-Agent': AH_UA, 'x-application': 'AHWEBSHOP', 'x-client-name': 'appie-ios',
+              'x-client-version': '9.28', 'Accept': 'application/json' };
+  if (tok) h['Authorization'] = 'Bearer ' + tok;
+  const opt = { method: body ? 'post' : 'get', headers: h, muteHttpExceptions: true, contentType: 'application/json' };
+  if (body) opt.payload = JSON.stringify(body);
+  const t0 = Date.now();
+  const r = UrlFetchApp.fetch(url, opt);
+  const txt = r.getContentText();
+  let js = null; try { js = JSON.parse(txt); } catch (e) {}
+  return { code: r.getResponseCode(), ms: Date.now() - t0, js: js, raw: txt.slice(0, 300) };
+}
+
+function testAH() {
+  const a = ah_('https://api.ah.nl/mobile-auth/v1/auth/token/anonymous', { clientId: 'appie-ios' });
+  Logger.log('AH token: HTTP %s (%s ms) %s', a.code, a.ms, a.js && a.js.access_token ? 'token OK' : a.raw);
+  if (!a.js || !a.js.access_token) return;
+  const tok = a.js.access_token;
+
+  ['halfvolle melk', 'kipfilet', 'uien'].forEach(q => {
+    const s = ah_('https://api.ah.nl/mobile-services/product/search/v2?size=3&sortOn=RELEVANCE&query=' + encodeURIComponent(q), null, tok);
+    const top = ((s.js && s.js.products) || []).slice(0, 3).map(p =>
+      p.title + ' | ' + p.salesUnitSize + ' | ' + (p.currentPrice || p.priceBeforeBonus));
+    Logger.log('AH zoeken "%s": HTTP %s (%s ms) %s', q, s.code, s.ms, top.length ? top.join(' ; ') : s.raw);
+  });
+
+  const pc = P.getProperty('POSTCODE') || '1012JS';
+  const hn = Number(P.getProperty('HUISNUMMER') || 1);
+  const ad = ah_('https://api.ah.nl/graphql', {
+    query: 'query Addr($a: AddressPartialInput!){ addressSearch(address:$a){ isValid isDeliveryAvailable address{ street houseNumber houseNumberExtra postalCode city countryCode } } }',
+    variables: { a: { postalCode: pc, houseNumber: hn, countryCode: 'NLD' } }
+  }, tok);
+  const as = ad.js && ad.js.data && ad.js.data.addressSearch;
+  Logger.log('AH adres: HTTP %s bezorging=%s %s', ad.code, as && as.isDeliveryAvailable, as ? '' : ad.raw);
+  if (!as || !as.address) return;
+  const addr = {};
+  Object.keys(as.address).forEach(k => { if (as.address[k] != null) addr[k] = as.address[k]; });
+
+  const sl = ah_('https://api.ah.nl/graphql', {
+    query: 'query Slots($a: MemberAddressInput!){ orderDeliverySlots(address:$a){ date isFullyBooked slots{ startTime endTime isFullyBooked serviceCharge{ price{ amount } } } } }',
+    variables: { a: addr }
+  }, tok);
+  const days = sl.js && sl.js.data && sl.js.data.orderDeliverySlots;
+  Logger.log('AH bezorgmomenten: HTTP %s (%s ms) dagen=%s %s', sl.code, sl.ms, days ? days.length : 0, days ? '' : sl.raw);
+  if (!days) return;
+  const mon = nextMonday_();
+  days.forEach(d => (d.slots || []).forEach(s => {
+    if (local_(s.startTime, 'yyyy-MM-dd') !== mon) return;
+    const van = local_(s.startTime, 'HH:mm'), tot = local_(s.endTime, 'HH:mm');
+    const binnen = van >= '08:00' && tot <= '17:00';
+    Logger.log('   AH %s %s-%s %s kosten %s%s', mon, van, tot, s.isFullyBooked ? 'VOL ' : 'vrij',
+      s.serviceCharge && s.serviceCharge.price && s.serviceCharge.price.amount, binnen ? '  <- binnen 8-17' : '');
+  }));
+}
+
+/* ---------------- Picnic ---------------- */
+function picnic_(path, body, withPicnicHeaders) {
+  let did = P.getProperty('PICNIC_DID');
+  if (!did) { did = Utilities.getUuid().replace(/-/g, '').slice(0, 16).toUpperCase(); P.setProperty('PICNIC_DID', did); }
+  const h = { 'User-Agent': 'okhttp/4.9.0' };
+  if (withPicnicHeaders !== false) { h['x-picnic-agent'] = '30100;1.206.1-#15408'; h['x-picnic-did'] = did; }
+  const tok = P.getProperty('PICNIC_TOKEN');
+  if (tok) h['x-picnic-auth'] = tok;
+  const opt = { method: body ? 'post' : 'get', headers: h, muteHttpExceptions: true, contentType: 'application/json; charset=UTF-8' };
+  if (body) opt.payload = JSON.stringify(body);
+  const t0 = Date.now();
+  const r = UrlFetchApp.fetch(PICNIC + path, opt);
+  const hd = r.getAllHeaders();
+  const newTok = hd['x-picnic-auth'] || hd['X-Picnic-Auth'];
+  if (newTok) P.setProperty('PICNIC_TOKEN', newTok);
+  const txt = r.getContentText();
+  let js = null; try { js = JSON.parse(txt); } catch (e) {}
+  return { code: r.getResponseCode(), ms: Date.now() - t0, js: js, raw: txt.slice(0, 300), gotToken: !!newTok };
+}
+
+/* Zonder account: nep-login. Verwacht 401 + "AUTH_INVALID_CRED" = niet geblokkeerd. */
+function testPicnicProbe() {
+  const md5 = md5_('fout');
+  const saved = P.getProperty('PICNIC_TOKEN'); P.deleteProperty('PICNIC_TOKEN');
+  const r = picnic_('/user/login', { key: 'test-nobody@example.com', secret: md5, client_id: 30100 });
+  if (saved) P.setProperty('PICNIC_TOKEN', saved);
+  Logger.log('Picnic nep-login: HTTP %s (%s ms) %s', r.code, r.ms, r.raw);
+}
+
+function testPicnicLogin() {
+  P.deleteProperty('PICNIC_TOKEN');
+  const r = picnic_('/user/login', { key: P.getProperty('PICNIC_EMAIL'), secret: md5_(P.getProperty('PICNIC_PASSWORD') || ''), client_id: 30100 });
+  const twofa = r.js && r.js.second_factor_authentication_required === true;
+  Logger.log('Picnic login: HTTP %s token=%s tweestaps=%s %s', r.code, r.gotToken, twofa, r.js && r.js.error ? JSON.stringify(r.js.error) : '');
+  if (twofa) {
+    const g = picnic_('/user/2fa/generate', { channel: 'SMS' });
+    Logger.log('Picnic sms aangevraagd: HTTP %s %s', g.code, g.raw);
+    Logger.log('Zet de sms-code in eigenschap PICNIC_OTP en draai testPicnicVerify.');
+  } else if (r.code === 200) {
+    Logger.log('Geen sms nodig. Draai nu testPicnicSlots.');
+  }
+}
+
+function testPicnicVerify() {
+  const v = picnic_('/user/2fa/verify', { otp: P.getProperty('PICNIC_OTP') || '' });
+  Logger.log('Picnic verify: HTTP %s nieuwe token=%s %s', v.code, v.gotToken, v.raw);
+  P.deleteProperty('PICNIC_OTP');
+}
+
+function testPicnicSlots() {
+  const r = picnic_('/cart/delivery_slots', null, false);
+  const slots = (r.js && r.js.delivery_slots) || [];
+  Logger.log('Picnic bezorgmomenten: HTTP %s (%s ms) aantal=%s %s', r.code, r.ms, slots.length, slots.length ? '' : r.raw);
+  const mon = nextMonday_();
+  slots.forEach(s => {
+    if (local_(s.window_start, 'yyyy-MM-dd') !== mon) return;
+    const van = local_(s.window_start, 'HH:mm'), tot = local_(s.window_end, 'HH:mm');
+    Logger.log('   Picnic %s %s-%s %s min.bedrag %s%s', mon, van, tot, s.is_available ? 'vrij' : 'VOL',
+      s.minimum_order_value, (van >= '08:00' && tot <= '17:00') ? '  <- binnen 8-17' : '');
+  });
+  const q = picnic_('/pages/search-page-results?search_term=' + encodeURIComponent('halfvolle melk'));
+  const tiles = []; findTiles_(q.js, tiles);
+  Logger.log('Picnic zoeken: HTTP %s (%s ms) gevonden=%s %s', q.code, q.ms, tiles.length,
+    tiles.slice(0, 3).map(t => t.name + ' ' + t.unit + ' ' + t.price).join(' ; '));
+}
+
+/* ---------------- hulp ---------------- */
+function findTiles_(n, out) {
+  if (Array.isArray(n)) { n.forEach(v => findTiles_(v, out)); return; }
+  if (n && typeof n === 'object') {
+    const su = n.sellingUnit;
+    if (su && su.name) out.push({ name: su.name, unit: su.unit_quantity, price: su.display_price });
+    Object.keys(n).forEach(k => findTiles_(n[k], out));
+  }
+}
+function md5_(s) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, s, Utilities.Charset.UTF_8)
+    .map(b => ('0' + (b & 0xff).toString(16)).slice(-2)).join('');
+}
+function local_(iso, fmt) { return Utilities.formatDate(new Date(iso), 'Europe/Amsterdam', fmt); }
+function nextMonday_() {
+  const now = new Date();
+  const dow = Number(Utilities.formatDate(now, 'Europe/Amsterdam', 'u')); // 1=ma..7=zo
+  const add = (8 - dow) % 7 || 7;
+  return Utilities.formatDate(new Date(now.getTime() + add * 86400000), 'Europe/Amsterdam', 'yyyy-MM-dd');
+}
