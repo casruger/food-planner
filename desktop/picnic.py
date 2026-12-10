@@ -136,6 +136,13 @@ class Picnic:
         s, _ = self._call("/cart/clear", b"", method="POST")
         if s != 200:
             raise PicnicError(f"Mandje leegmaken mislukt (HTTP {s})")
+        merged = {}   # zelfde product voor 2 ingrediënten: optellen
+        for it in items:
+            if it["id"] in merged:
+                merged[it["id"]]["count"] = int(merged[it["id"]]["count"]) + int(it["count"])
+            else:
+                merged[it["id"]] = dict(it)
+        items = list(merged.values())
         failed = []
         for it in items:
             s, js = self._call("/cart/add_product", {"product_id": it["id"], "count": int(it["count"])})

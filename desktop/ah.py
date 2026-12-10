@@ -142,11 +142,18 @@ class AH:
         tok = self.member_token()
         if not tok:
             raise AHError("Log eerst in bij AH")
-        body = {"items": [{"description": it.get("title") or "", "strikeThrough": False, "originCode": "PRD",
-                           "productId": int(it["id"]), "type": "SHOPPABLE", "searchTerm": "",
-                           "quantity": int(it["count"])} for it in items]}
+        merged = {}   # zelfde product voor 2 ingrediënten (bv. 'ui' per stuk en per zak): optellen
+        for it in items:
+            pid = int(it["id"])
+            if pid in merged:
+                merged[pid]["count"] += int(it["count"])
+            else:
+                merged[pid] = {"title": it.get("title") or "", "count": int(it["count"])}
+        body = {"items": [{"description": m["title"], "strikeThrough": False, "originCode": "PRD",
+                           "productId": pid, "type": "SHOPPABLE", "searchTerm": "",
+                           "quantity": m["count"]} for pid, m in merged.items()]}
         s, _, js, txt = self._call("/mobile-services/shoppinglist/v2/items", body, method="PATCH", token=tok)
         if s not in (200, 204):
-            raise AHError(f"AH 'Mijn lijst' bijwerken mislukt (HTTP {s})")
+            raise AHError(f"AH 'Mijn lijst' bijwerken mislukt (HTTP {s}): {txt[:200]}")
         s, _, js, _ = self._call("/mobile-services/shoppinglist/v2/items", token=tok)
         return {"regels": len((js or {}).get("items", []))}
