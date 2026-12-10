@@ -4,6 +4,7 @@ import time
 import urllib.parse
 
 from common import http, load_json, save_json, to_local, next_monday, in_window
+from matching import parse_size
 
 API = "https://api.ah.nl"
 UA = "Appie/9.28 (iPhone17,3; iPhone; CPU OS 26_1 like Mac OS X)"
@@ -73,12 +74,33 @@ class AH:
 
     # ---------- producten ----------
     @staticmethod
+    def _price_and_promo(p):
+        """Prijs per verpakking + eventuele korting die van het aantal afhangt (berekend op de pagina)."""
+        base = p.get("priceBeforeBonus") or p.get("currentPrice")
+        price, promo = p.get("currentPrice") or base, None
+        lab = (p.get("discountLabels") or [{}])[0] if p.get("isBonus") else {}
+        code = lab.get("code")
+        if code == "DISCOUNT_WEIGHT" and lab.get("price") and lab.get("count"):
+            size = parse_size(p.get("salesUnitSize"))          # '100 gram voor 2.39' -> naar het pakgewicht
+            if size and size[1] == "g":
+                price = round(lab["price"] * size[0] / lab["count"], 2)
+        elif code == "DISCOUNT_X_FOR_Y" and lab.get("count") and lab.get("price"):
+            price, promo = base, {"type": "xfory", "n": lab["count"], "p": lab["price"]}
+        elif code == "DISCOUNT_ONE_HALF_PRICE":
+            price, promo = base, {"type": "half", "n": lab.get("count") or 2}
+        elif code == "DISCOUNT_X_PLUS_Y_FREE" and lab.get("count") and lab.get("freeCount"):
+            price, promo = base, {"type": "free", "n": lab["count"], "f": lab["freeCount"]}
+        if promo:
+            promo["text"] = lab.get("defaultDescription") or p.get("bonusMechanism") or ""
+        return price, promo
+
+    @staticmethod
     def _product(p):
-        price = p.get("currentPrice") or p.get("priceBeforeBonus")
+        price, promo = AH._price_and_promo(p)
         img = (p.get("images") or [{}])[0].get("url") if p.get("images") else None
         return {
             "id": p.get("webshopId"), "title": p.get("title"), "size": p.get("salesUnitSize") or "",
-            "price": price, "was": p.get("priceBeforeBonus") if p.get("currentPrice") else None,
+            "price": price, "promo": promo, "was": p.get("priceBeforeBonus") if p.get("currentPrice") else None,
             "bonus": bool(p.get("isBonus")), "bonusText": p.get("bonusMechanism") or "",
             "orderable": p.get("isOrderable", True) and p.get("availableOnline", True),
             "sponsored": bool(p.get("isSponsored")), "previous": bool(p.get("isPreviouslyBought")),

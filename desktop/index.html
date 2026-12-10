@@ -194,6 +194,16 @@ $('#cmp').onclick=e=>busy(e.target,async()=>{
   renderRows(); renderShops(); $('#result').classList.remove('hidden');
 });
 
+/* prijs voor n stuks, met korting die van het aantal afhangt (3 voor 6, 2e halve prijs, 2+1 gratis) */
+function linePrice(c,n){
+  const p=c.price, pr=c.promo;
+  if(p==null) return 0;
+  if(!pr) return p*n;
+  if(pr.type==='xfory') return Math.floor(n/pr.n)*pr.p + (n%pr.n)*p;
+  if(pr.type==='half') return n*p - Math.floor(n/pr.n)*p/2;
+  if(pr.type==='free'){ const g=pr.n+pr.f; return Math.floor(n/g)*pr.n*p + Math.min(n%g,pr.n)*p; }
+  return p*n;
+}
 function cand(side,row){ const s=row[side]; return (s.cands||[]).find(c=>String(c.id)===String(s.sel)); }
 function renderRows(){
   $('#rows').innerHTML=S.data.items.map((r,i)=>{
@@ -203,12 +213,12 @@ function renderRows(){
       if(s.error) return `<td colspan="3" class="warn">${esc(s.error)}</td>`;
       if(!s.cands.length) return `<td colspan="3" class="warn">niets gevonden</td>`;
       const c=cand(side,r)||{};
-      const opts=s.cands.map(c=>`<option value="${esc(c.id)}" ${String(c.id)===String(s.sel)?'selected':''}>${esc(c.title)} · ${esc(c.size)} · ${eur(c.price)}${c.bonus?' (bonus)':''}${c.previous?' ★':''}</option>`).join('')
+      const opts=s.cands.map(c=>`<option value="${esc(c.id)}" ${String(c.id)===String(s.sel)?'selected':''}>${esc(c.title)} · ${esc(c.size)} · ${eur(c.price)}${c.promo?' ('+esc(c.promo.text)+')':(c.bonus?' (bonus)':'')}${c.previous?' ★':''}</option>`).join('')
         +`<option value="">— niet bestellen —</option>`;
       if(s.count==null) s.count=c.count||1;
       return `<td><select data-sel="${side}|${i}">${opts}</select>${s.sel?`<div class="muted">${esc(c.title)} · ${esc(c.size)}</div>`:''}${s.remembered?'':' <span class="new">NIEUW</span>'}${c.sure===false&&s.sel?'<div class="warn">controleer aantal</div>':''}${c.missing?'<div class="warn">niet meer gevonden</div>':''}</td>
         <td><input class="cnt" type="number" min="0" value="${s.sel?s.count:0}" data-cnt="${side}|${i}"></td>
-        <td class="price">${s.sel&&c.price!=null?eur(c.price*s.count):'–'}</td>`;
+        <td class="price">${s.sel&&c.price!=null?eur(linePrice(c,s.count)):'–'}${s.sel&&c.promo?`<div class="muted">${esc(c.promo.text)}</div>`:''}</td>`;
     };
     return `<tr><td><b>${esc(r.name)}</b><div class="muted">${esc(r.qty)}</div></td>${cell('ah')}${cell('picnic')}</tr>`;
   }).join('');
@@ -226,7 +236,7 @@ function lines(side){
   return S.data.items.map(r=>({r,c:cand(side,r),n:r[side].count||0})).filter(x=>x.c&&x.n>0);
 }
 function total(side){
-  let sum=0,missing=0; lines(side).forEach(x=>{ if(x.c.price==null) missing++; else sum+=x.c.price*x.n; });
+  let sum=0,missing=0; lines(side).forEach(x=>{ if(x.c.price==null) missing++; else sum+=linePrice(x.c,x.n); });
   const skipped=S.data.items.filter(r=>!cand(side,r)).length;
   return {sum,missing,skipped};
 }
