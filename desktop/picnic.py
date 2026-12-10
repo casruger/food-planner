@@ -5,7 +5,7 @@ import threading
 import time
 import urllib.parse
 
-from common import http, load_json, save_json, to_local, next_monday, in_window
+from common import http, load_json, save_json, to_local, next_weekday, in_window
 
 BASE = "https://storefront-prod.nl.picnicinternational.com/api/15"
 AGENT = "30100;1.206.1-#15408"
@@ -107,15 +107,15 @@ class Picnic:
         return out[:size]
 
     # ---------- bezorgmomenten ----------
-    def monday_slots(self):
+    def day_slots(self, window=(0, (8, 0), (17, 0))):
         s, js = self._call("/cart/delivery_slots", picnic_headers=False)
         if s != 200:
             raise PicnicError(f"Picnic bezorgmomenten ophalen mislukt (HTTP {s})")
-        mon = next_monday()
+        mon = next_weekday(window[0])
         out = []
         for sl in (js or {}).get("delivery_slots", []):
             a, b = to_local(sl["window_start"]), to_local(sl["window_end"])
-            if in_window(a, b, mon):
+            if in_window(a, b, mon, window[1], window[2]):
                 out.append({"id": sl["slot_id"], "label": a.strftime("%H:%M") + "–" + b.strftime("%H:%M"),
                             "free": bool(sl.get("is_available")), "fee": 0})
         return {"day": str(mon), "slots": out}

@@ -15,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import http, load_json, save_json  # noqa: E402
+from common import http, load_json, save_json, window_from_config, DAGEN  # noqa: E402
 from ah import AH, AHError, LOGIN_URL  # noqa: E402
 from picnic import Picnic, PicnicError  # noqa: E402
 from matching import count_needed, rank  # noqa: E402
@@ -91,10 +91,11 @@ def compare():
     cfg = load_json("config.json", {})
     choices = load_json("keuzes.json", {})
     use_picnic = picnic.logged_in()
+    win = window_from_config(cfg)
 
     def slots_ah():
         try:
-            return ah.monday_slots(cfg.get("postcode", ""), cfg.get("huisnummer", 0), cfg.get("toevoeging", ""))
+            return ah.day_slots(cfg.get("postcode", ""), cfg.get("huisnummer", 0), cfg.get("toevoeging", ""), win)
         except (AHError, ValueError) as e:
             return {"error": str(e), "slots": []}
 
@@ -102,7 +103,7 @@ def compare():
         if not use_picnic:
             return {"error": "LOGIN", "slots": []}
         try:
-            return picnic.monday_slots()
+            return picnic.day_slots(win)
         except PicnicError as e:
             return {"error": str(e), "slots": []}
 
@@ -121,7 +122,8 @@ def compare():
                      "ah": ja.result(), "picnic": pc})
     return {"items": rows, "updatedAt": updated,
             "slots": {"ah": f_ah.result(), "picnic": f_pc.result()},
-            "picnic_min": cfg.get("picnic_min"), "ah_min": cfg.get("ah_min")}
+            "picnic_min": cfg.get("picnic_min"), "ah_min": cfg.get("ah_min"),
+            "window": {"dag": DAGEN[win[0]], "van": "%02d:%02d" % win[1], "tot": "%02d:%02d" % win[2]}}
 
 
 def save_choices(sel):
@@ -167,7 +169,7 @@ class Handler(BaseHTTPRequestHandler):
             cfg = load_json("config.json", {})
             return self._send(200, {"ok": True, "config": {k: cfg.get(k) for k in
                                                          ("sheet_url", "postcode", "huisnummer", "toevoeging",
-                                                          "picnic_min", "ah_min")},
+                                                          "picnic_min", "ah_min", "dag", "van", "tot")},
                                     "ah": ah.logged_in(), "picnic": picnic.logged_in(),
                                     "ah_login_url": LOGIN_URL})
         self._send(404, {"ok": False, "error": "niet gevonden"})
@@ -180,7 +182,7 @@ class Handler(BaseHTTPRequestHandler):
             b = self._body()
             if path == "/api/config":
                 cfg = load_json("config.json", {})
-                for k in ("sheet_url", "postcode", "huisnummer", "toevoeging", "picnic_min", "ah_min"):
+                for k in ("sheet_url", "postcode", "huisnummer", "toevoeging", "picnic_min", "ah_min", "dag", "van", "tot"):
                     if k in b:
                         cfg[k] = b[k]
                 save_json("config.json", cfg)

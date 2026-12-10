@@ -3,7 +3,7 @@ import threading
 import time
 import urllib.parse
 
-from common import http, load_json, save_json, to_local, next_monday, in_window
+from common import http, load_json, save_json, to_local, next_weekday, in_window
 from matching import parse_size
 
 API = "https://api.ah.nl"
@@ -124,7 +124,7 @@ class AH:
         return {p.get("webshopId"): self._product(p) for p in lst or []}
 
     # ---------- bezorgmomenten ----------
-    def monday_slots(self, postcode, huisnummer, toevoeging=""):
+    def day_slots(self, postcode, huisnummer, toevoeging="", window=(0, (8, 0), (17, 0))):
         tok = self.anon_token()
         a = {"postalCode": postcode.replace(" ", "").upper(), "houseNumber": int(huisnummer), "countryCode": "NLD"}
         if toevoeging:
@@ -146,12 +146,12 @@ class AH:
         days = ((js or {}).get("data") or {}).get("orderDeliverySlots")
         if days is None:
             raise AHError(f"AH bezorgmomenten ophalen mislukt (HTTP {s})")
-        mon = next_monday()
+        mon = next_weekday(window[0])
         out = []
         for d in days:
             for sl in d.get("slots") or []:
                 a_, b_ = to_local(sl["startTime"]), to_local(sl["endTime"])
-                if not in_window(a_, b_, mon):
+                if not in_window(a_, b_, mon, window[1], window[2]):
                     continue
                 fee = ((sl.get("serviceCharge") or {}).get("price") or {}).get("amount")
                 out.append({"label": a_.strftime("%H:%M") + "–" + b_.strftime("%H:%M"),

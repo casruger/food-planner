@@ -72,11 +72,36 @@ def now_local():
     return to_local(datetime.datetime.now(datetime.timezone.utc).isoformat())
 
 
-def next_monday():
+DAGEN = ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"]
+
+
+def _hm(s, default):
+    try:
+        h, m = str(s).split(":")
+        return (int(h), int(m))
+    except (ValueError, AttributeError):
+        return default
+
+
+def window_from_config(cfg):
+    """(weekdag 0=ma..6=zo, (uur, min) van, (uur, min) tot) uit de instellingen; standaard ma 08:00-17:00."""
+    try:
+        dag = int(cfg.get("dag", 0)) % 7
+    except (TypeError, ValueError):
+        dag = 0
+    return dag, _hm(cfg.get("van"), (8, 0)), _hm(cfg.get("tot"), (17, 0))
+
+
+def next_weekday(weekday):
+    """Eerstvolgende gekozen weekdag, niet vandaag."""
     today = now_local().date()
-    return today + datetime.timedelta(days=(7 - today.weekday()) % 7 or 7)
+    return today + datetime.timedelta(days=(weekday - today.weekday()) % 7 or 7)
 
 
-def in_window(a, b, day, start_h=8, end_h=17):
-    """a, b: lokale datetimes. True als het hele moment op `day` tussen start_h en end_h valt."""
-    return a.date() == day and a.hour >= start_h and (b.hour, b.minute) <= (end_h, 0) and b.date() == day
+def next_monday():
+    return next_weekday(0)
+
+
+def in_window(a, b, day, start=(8, 0), end=(17, 0)):
+    """a, b: lokale datetimes. True als het hele moment op `day` tussen start en end valt."""
+    return a.date() == day and b.date() == day and (a.hour, a.minute) >= tuple(start) and (b.hour, b.minute) <= tuple(end)

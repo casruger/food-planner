@@ -78,9 +78,18 @@
         <input id="cfgHn" placeholder="Huisnr." style="width:80px">
         <input id="cfgTv" placeholder="Toev." style="width:70px">
         <span class="muted">Picnic min. bestelbedrag €</span><input id="cfgPmin" style="width:70px" placeholder="bv. 35">
+      </div>
+      <div style="margin-top:8px" class="row">
+        <span class="muted">Bezorgen op eerstvolgende</span>
+        <select id="cfgDag">
+          <option value="0">maandag</option><option value="1">dinsdag</option><option value="2">woensdag</option>
+          <option value="3">donderdag</option><option value="4">vrijdag</option><option value="5">zaterdag</option><option value="6">zondag</option>
+        </select>
+        <span class="muted">tussen</span><input id="cfgVan" type="time" step="900" value="08:00">
+        <span class="muted">en</span><input id="cfgTot" type="time" step="900" value="17:00">
         <button class="primary" id="saveCfg">Opslaan</button>
       </div>
-      <p class="muted">Sheet-URL staat in de app op je telefoon onder Instellingen. Adres is nodig voor de AH-bezorgmomenten.</p>
+      <p class="muted">Sheet-URL (eindigt op /exec) staat in de app op je telefoon onder Instellingen. Adres is nodig voor de AH-bezorgmomenten. Alleen momenten die helemaal binnen het tijdvak vallen tellen mee.</p>
     </details>
   </div>
 
@@ -154,14 +163,17 @@ async function loadStatus(){
   if(document.activeElement.tagName!=='INPUT'){
     $('#cfgUrl').value=c.sheet_url||''; $('#cfgPc').value=c.postcode||''; $('#cfgHn').value=c.huisnummer||'';
     $('#cfgTv').value=c.toevoeging||''; $('#cfgPmin').value=c.picnic_min??'';
+    $('#cfgDag').value=String(c.dag??0); $('#cfgVan').value=c.van||'08:00'; $('#cfgTot').value=c.tot||'17:00';
   }
   if(!c.sheet_url||!c.postcode) $('#settingsDetails').open=true;
   return j;
 }
 $('#saveCfg').onclick=e=>busy(e.target,async()=>{
+  if(($('#cfgVan').value||'08:00')>=($('#cfgTot').value||'17:00')) return msg('De begintijd moet vóór de eindtijd liggen.','err');
   const pmin=parseFloat(($('#cfgPmin').value||'').replace(',','.'));
   await post('/api/config',{sheet_url:$('#cfgUrl').value.trim(),postcode:$('#cfgPc').value.trim(),
-    huisnummer:$('#cfgHn').value.trim(),toevoeging:$('#cfgTv').value.trim(),picnic_min:isFinite(pmin)?pmin:null});
+    huisnummer:$('#cfgHn').value.trim(),toevoeging:$('#cfgTv').value.trim(),picnic_min:isFinite(pmin)?pmin:null,
+    dag:parseInt($('#cfgDag').value), van:$('#cfgVan').value||'08:00', tot:$('#cfgTot').value||'17:00'});
   msg('Instellingen opgeslagen'); $('#settingsDetails').open=false; loadStatus();
 });
 $('#pcGo').onclick=e=>busy(e.target,async()=>{
@@ -246,8 +258,9 @@ function shopBox(side){
   const free=(sl.slots||[]).filter(s=>s.free);
   let fee=null;
   if(free.length) fee=Math.min(...free.map(s=>s.fee??0));
-  const day=sl.day?new Date(sl.day).toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long'}):'maandag';
-  return {side,name,sl,t,free,fee,day,grand:free.length?t.sum+(fee||0):null};
+  const W=S.data.window||{dag:'maandag',van:'08:00',tot:'17:00'};
+  const day=sl.day?new Date(sl.day).toLocaleDateString('nl-NL',{weekday:'long',day:'numeric',month:'long'}):W.dag;
+  return {side,name,sl,t,free,fee,day,W,grand:free.length?t.sum+(fee||0):null};
 }
 function renderShops(){
   const A=shopBox('ah'), P=shopBox('picnic');
@@ -257,7 +270,7 @@ function renderShops(){
     let slotsH;
     if(x.sl.error==='LOGIN') slotsH='<p class="muted">Log in bij Picnic om momenten te zien.</p>';
     else if(x.sl.error) slotsH=`<p class="warn">${esc(x.sl.error)}</p>`;
-    else if(!(x.sl.slots||[]).length) slotsH='<p class="warn">Geen momenten tussen 08:00 en 17:00.</p>';
+    else if(!(x.sl.slots||[]).length) slotsH=`<p class="warn">Geen momenten tussen ${x.W.van} en ${x.W.tot}.</p>`;
     else if(x.side==='picnic'){
       if(!S.pcSlot||!x.free.find(s=>s.id===S.pcSlot)) S.pcSlot=x.free[0]?.id||null;
       slotsH='<div class="slots">'+x.sl.slots.map(s=>s.free
@@ -268,7 +281,7 @@ function renderShops(){
     }
     const minW = x.side==='picnic'&&S.data.picnic_min&&x.t.sum<S.data.picnic_min ? `<div class="warn">Onder het minimum van ${eur(S.data.picnic_min)}</div>`:'';
     el.innerHTML=`<h2>${x.name}${best&&best.side===x.side?'<span class="tag">GOEDKOOPST</span>':''}</h2>
-      <div class="muted">${x.day}, 08:00–17:00 · ${x.free.length} vrij</div>
+      <div class="muted">${x.day}, ${x.W.van}–${x.W.tot} · ${x.free.length} vrij</div>
       ${slotsH}
       <div class="sum">
         <span>Producten</span><span>${eur(x.t.sum)}</span>
@@ -299,7 +312,7 @@ async function prepPC(btn){
   const items=lines('picnic').map(x=>({id:x.c.id,count:x.n,title:x.c.title}));
   const slot=S.data.slots.picnic.slots.find(s=>s.id===S.pcSlot);
   const cj=await post('/api/picnic/cart'); if(!cj.ok) return msg(esc(cj.error),'err');
-  if(!confirm(`Je Picnic-mandje wordt eerst leeggemaakt (nu ${cj.cart.count} producten).\n\nDaarna komen ${items.length} producten erin en wordt maandag ${slot?slot.label:'(geen moment)'} gekozen.\n\nDoorgaan?`)) return;
+  if(!confirm(`Je Picnic-mandje wordt eerst leeggemaakt (nu ${cj.cart.count} producten).\n\nDaarna komen ${items.length} producten erin en wordt ${S.data.window.dag} ${slot?slot.label:'(geen moment)'} gekozen.\n\nDoorgaan?`)) return;
   await busy(btn,async()=>{
     const j=await post('/api/prepare/picnic',{items,slot_id:S.pcSlot,selection:selection()});
     if(!j.ok) return msg(esc(j.error),'err');
@@ -319,7 +332,7 @@ async function prepAH(btn){
     const j=await post('/api/prepare/ah',{items,selection:selection()});
     if(!j.ok) return msg(esc(j.error),'err');
     markRemembered();
-    msg(`<b>Klaargezet in AH ‘Mijn lijst’</b> (${j.result.regels} regels).<br>Open de AH-app → Mijn lijst → zet in je bestelling, kies maandag een moment en bestel.`);
+    msg(`<b>Klaargezet in AH ‘Mijn lijst’</b> (${j.result.regels} regels).<br>Open de AH-app → Mijn lijst → zet in je bestelling, kies ${S.data.window.dag} een moment en bestel.`);
   });
 }
 

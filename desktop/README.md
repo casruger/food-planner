@@ -1,6 +1,7 @@
 # Boodschappen-hulp (desktop)
 
-Vergelijkt Albert Heijn en Picnic voor de eerstvolgende maandag tussen 08:00 en 17:00
+Vergelijkt Albert Heijn en Picnic voor de eerstvolgende bezorgdag in een tijdvak dat je zelf kiest
+(standaard maandag 08:00–17:00, aan te passen bij Instellingen)
 (vrije momenten, productprijzen, bezorgkosten) en zet je boodschappenlijst klaar:
 
 - **Picnic**: mandje leegmaken, producten erin, bezorgmoment kiezen. Jij drukt alleen nog op *Bestellen* in de Picnic-app.
